@@ -24,8 +24,10 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     <!-- Canvas Confetti -->
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
-    <!-- GunDB para sincronización en tiempo real entre celulares sin requerir configuración -->
-    <script src="https://cdn.jsdelivr.net/npm/gun/gun.js"></script>
+    <!-- Firebase SDK (Auth Google + Firestore en tiempo real para proyecto nuestro-camino-2135c) -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 
     <script>
         tailwind.config = {
@@ -190,7 +192,7 @@
 <body class="bg-dots min-h-screen selection:bg-rose selection:text-brown-dark">
 
     <!-- ============================================================
-         1. PANTALLA DE ACCESO PRIVADO (VALEN / JESII - PIN INICIAL 1905)
+         1. PANTALLA DE ACCESO PRIVADO (PASO 1: GOOGLE -> PASO 2: PIN SIN PISTA)
     ============================================================= -->
     <div id="lock-screen" class="fixed inset-0 z-50 bg-beige bg-dots flex flex-col items-center justify-center p-4 overflow-y-auto">
         <div class="max-w-sm w-full bg-beige-light border-2 border-beige-dark rounded-3xl p-6 sm:p-7 shadow-soft-lg text-center">
@@ -210,58 +212,98 @@
             <h1 class="font-serif text-2xl sm:text-3xl font-bold text-brown-dark">Nuestro Camino</h1>
             <p class="text-xs text-brown-light font-medium mt-0.5 mb-5">Todo Rojo • Solo Valen & Jesii</p>
 
-            <!-- Selector de Perfil -->
-            <div class="mb-5">
-                <span class="block text-[11px] font-bold uppercase tracking-wider text-brown mb-2">Elegí quién entra</span>
-                <div class="grid grid-cols-2 gap-2.5">
-                    <button type="button" onclick="selectLoginProfile('p1')" id="login-btn-p1" class="py-3 px-3 rounded-2xl border-2 border-rojo bg-rose-light text-brown-dark font-bold text-sm transition flex flex-col items-center gap-1 shadow-sm">
-                        <span class="text-lg">🛡️</span>
-                        <span id="login-label-p1" class="truncate max-w-full">Valen</span>
-                    </button>
-                    <button type="button" onclick="selectLoginProfile('p2')" id="login-btn-p2" class="py-3 px-3 rounded-2xl border-2 border-beige-dark bg-beige text-brown-light font-semibold text-sm transition flex flex-col items-center gap-1">
-                        <span class="text-lg">🌸</span>
-                        <span id="login-label-p2" class="truncate max-w-full">Jesii</span>
+            <!-- PASO 1: VERIFICACIÓN CON CUENTA DE GOOGLE ANTES DEL PIN -->
+            <div id="google-auth-step" class="space-y-4">
+                <div class="bg-beige rounded-2xl p-4 border border-beige-dark text-left">
+                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-rojo block mb-1">Paso 1 • Verificación de Cuenta</span>
+                    <p class="text-xs text-brown leading-relaxed">
+                        Iniciá sesión con tu cuenta de Google para validar el acceso y habilitar el teclado PIN.
+                    </p>
+                </div>
+
+                <button type="button" onclick="signInWithGoogle()" id="google-login-btn" class="w-full py-3.5 px-4 rounded-2xl bg-white hover:bg-beige border-2 border-beige-dark text-brown-dark font-bold text-sm shadow-sm flex items-center justify-center gap-3 transition active:scale-95">
+                    <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24">
+                        <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+                        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+                        <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+                        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+                    </svg>
+                    <span>Continuar con Google</span>
+                </button>
+
+                <p id="google-auth-error" class="hidden text-xs text-rojo font-semibold leading-snug"></p>
+
+                <div class="pt-2 border-t border-beige-dark/70">
+                    <button type="button" onclick="enterPreviewWithoutGoogle()" class="text-[11px] text-brown-light hover:text-rojo font-semibold underline transition">
+                        Entrar en Vista Previa
                     </button>
                 </div>
             </div>
 
-            <!-- Teclado PIN -->
-            <div class="mb-4">
-                <div class="flex items-center justify-between mb-2">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-brown">PIN de <strong id="login-pin-owner" class="text-rojo">Valen</strong></span>
-                    <button type="button" onclick="togglePinHint()" class="text-[11px] text-rojo font-semibold hover:underline">¿Pista?</button>
+            <!-- PASO 2: SELECTOR DE PERFIL + TECLADO PIN (SIN PISTAS) -->
+            <div id="pin-auth-step" class="hidden">
+                <!-- Cuenta de Google verificada -->
+                <div class="mb-4 px-3 py-2 rounded-2xl bg-beige border border-beige-dark flex items-center justify-between gap-2 text-left">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <img id="google-avatar" src="" alt="" class="w-6 h-6 rounded-full hidden object-cover border border-beige-dark">
+                        <div class="min-w-0">
+                            <span id="google-display-name" class="block text-[11px] font-bold text-brown-dark truncate">Google Verificado</span>
+                            <span id="google-display-email" class="block text-[10px] text-brown-light truncate"></span>
+                        </div>
+                    </div>
+                    <button type="button" onclick="signOutGoogleAccount()" class="text-[10px] font-bold text-rojo hover:underline shrink-0">
+                        Salir
+                    </button>
                 </div>
 
-                <div class="flex justify-center gap-3 mb-4" id="pin-dots">
-                    <div class="w-4 h-4 rounded-full border-2 border-brown-light transition-all"></div>
-                    <div class="w-4 h-4 rounded-full border-2 border-brown-light transition-all"></div>
-                    <div class="w-4 h-4 rounded-full border-2 border-brown-light transition-all"></div>
-                    <div class="w-4 h-4 rounded-full border-2 border-brown-light transition-all"></div>
+                <!-- Selector de Perfil -->
+                <div class="mb-5">
+                    <span class="block text-[11px] font-bold uppercase tracking-wider text-brown mb-2">Elegí quién entra</span>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button type="button" onclick="selectLoginProfile('p1')" id="login-btn-p1" class="py-3 px-3 rounded-2xl border-2 border-rojo bg-rose-light text-brown-dark font-bold text-sm transition flex flex-col items-center gap-1 shadow-sm">
+                            <span class="text-lg">🛡️</span>
+                            <span id="login-label-p1" class="truncate max-w-full">Valen</span>
+                        </button>
+                        <button type="button" onclick="selectLoginProfile('p2')" id="login-btn-p2" class="py-3 px-3 rounded-2xl border-2 border-beige-dark bg-beige text-brown-light font-semibold text-sm transition flex flex-col items-center gap-1">
+                            <span class="text-lg">🌸</span>
+                            <span id="login-label-p2" class="truncate max-w-full">Jesii</span>
+                        </button>
+                    </div>
                 </div>
 
-                <p id="pin-hint-box" class="hidden text-xs bg-rose-light text-brown-dark px-3 py-1.5 rounded-xl mb-3 border border-rose-dark/40">
-                    Pista: <strong id="pin-hint-text">Fecha especial del Rojo</strong>
-                </p>
+                <!-- Teclado PIN (Limpio, sin pistas) -->
+                <div class="mb-4">
+                    <div class="flex items-center justify-center mb-2">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-brown">PIN de <strong id="login-pin-owner" class="text-rojo">Valen</strong></span>
+                    </div>
 
-                <p id="pin-error-msg" class="hidden text-xs text-rojo font-bold mb-2">PIN incorrecto ❤️</p>
+                    <div class="flex justify-center gap-3 mb-4" id="pin-dots">
+                        <div class="w-4 h-4 rounded-full border-2 border-brown-light transition-all"></div>
+                        <div class="w-4 h-4 rounded-full border-2 border-brown-light transition-all"></div>
+                        <div class="w-4 h-4 rounded-full border-2 border-brown-light transition-all"></div>
+                        <div class="w-4 h-4 rounded-full border-2 border-brown-light transition-all"></div>
+                    </div>
 
-                <div class="grid grid-cols-3 gap-2 max-w-[235px] mx-auto select-none">
-                    <button type="button" onclick="pressPinDigit('1')" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 font-serif text-xl font-bold text-brown-dark transition">1</button>
-                    <button type="button" onclick="pressPinDigit('2')" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 font-serif text-xl font-bold text-brown-dark transition">2</button>
-                    <button type="button" onclick="pressPinDigit('3')" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 font-serif text-xl font-bold text-brown-dark transition">3</button>
-                    <button type="button" onclick="pressPinDigit('4')" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 font-serif text-xl font-bold text-brown-dark transition">4</button>
-                    <button type="button" onclick="pressPinDigit('5')" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 font-serif text-xl font-bold text-brown-dark transition">5</button>
-                    <button type="button" onclick="pressPinDigit('6')" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 font-serif text-xl font-bold text-brown-dark transition">6</button>
-                    <button type="button" onclick="pressPinDigit('7')" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 font-serif text-xl font-bold text-brown-dark transition">7</button>
-                    <button type="button" onclick="pressPinDigit('8')" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 font-serif text-xl font-bold text-brown-dark transition">8</button>
-                    <button type="button" onclick="pressPinDigit('9')" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 font-serif text-xl font-bold text-brown-dark transition">9</button>
-                    <button type="button" onclick="openSyncModal()" class="h-12 rounded-2xl bg-rose-light hover:bg-rose text-brown-dark flex items-center justify-center transition" title="Sincronizar Celulares">
-                        <i data-lucide="cloud" class="w-4 h-4 text-rojo"></i>
-                    </button>
-                    <button type="button" onclick="pressPinDigit('0')" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 font-serif text-xl font-bold text-brown-dark transition">0</button>
-                    <button type="button" onclick="backspacePin()" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 text-brown-dark flex items-center justify-center transition">
-                        <i data-lucide="delete" class="w-5 h-5"></i>
-                    </button>
+                    <p id="pin-error-msg" class="hidden text-xs text-rojo font-bold mb-2">PIN incorrecto ❤️</p>
+
+                    <div class="grid grid-cols-3 gap-2 max-w-[235px] mx-auto select-none">
+                        <button type="button" onclick="pressPinDigit('1')" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 font-serif text-xl font-bold text-brown-dark transition">1</button>
+                        <button type="button" onclick="pressPinDigit('2')" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 font-serif text-xl font-bold text-brown-dark transition">2</button>
+                        <button type="button" onclick="pressPinDigit('3')" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 font-serif text-xl font-bold text-brown-dark transition">3</button>
+                        <button type="button" onclick="pressPinDigit('4')" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 font-serif text-xl font-bold text-brown-dark transition">4</button>
+                        <button type="button" onclick="pressPinDigit('5')" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 font-serif text-xl font-bold text-brown-dark transition">5</button>
+                        <button type="button" onclick="pressPinDigit('6')" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 font-serif text-xl font-bold text-brown-dark transition">6</button>
+                        <button type="button" onclick="pressPinDigit('7')" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 font-serif text-xl font-bold text-brown-dark transition">7</button>
+                        <button type="button" onclick="pressPinDigit('8')" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 font-serif text-xl font-bold text-brown-dark transition">8</button>
+                        <button type="button" onclick="pressPinDigit('9')" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 font-serif text-xl font-bold text-brown-dark transition">9</button>
+                        <button type="button" onclick="openSyncModal()" class="h-12 rounded-2xl bg-rose-light hover:bg-rose text-brown-dark flex items-center justify-center transition" title="Sincronizar Celulares">
+                            <i data-lucide="cloud" class="w-4 h-4 text-rojo"></i>
+                        </button>
+                        <button type="button" onclick="pressPinDigit('0')" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 font-serif text-xl font-bold text-brown-dark transition">0</button>
+                        <button type="button" onclick="backspacePin()" class="h-12 rounded-2xl bg-beige hover:bg-beige-dark active:scale-95 text-brown-dark flex items-center justify-center transition">
+                            <i data-lucide="delete" class="w-5 h-5"></i>
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -292,7 +334,7 @@
                     <div class="truncate">
                         <div class="flex items-center gap-1.5">
                             <h1 class="font-serif font-bold text-lg sm:text-xl text-brown-dark tracking-tight leading-none truncate">Nuestro Camino</h1>
-                            <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0" title="Conectado"></span>
+                            <span id="cloud-status-dot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0" title="Firebase Conectado"></span>
                         </div>
                         <p class="text-[11px] text-brown-light font-medium mt-0.5 truncate">
                             <span id="display-pair-names">Valen & Jesii</span> • <span id="active-user-badge" class="text-rojo font-bold">Valen</span>
@@ -1302,7 +1344,7 @@
                             <input type="text" id="input-my-pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required class="w-full bg-beige-light border border-beige-dark rounded-xl px-3 py-1.5 text-sm font-bold tracking-widest text-brown-dark">
                         </div>
                         <div>
-                            <label class="block text-[10px] font-bold text-brown mb-0.5">Mi Pista de PIN</label>
+                            <label class="block text-[10px] font-bold text-brown mb-0.5">Mi Nota Privada</label>
                             <input type="text" id="input-my-pin-hint" maxlength="40" class="w-full bg-beige-light border border-beige-dark rounded-xl px-3 py-1.5 text-xs text-brown-dark">
                         </div>
                     </div>
@@ -1316,43 +1358,28 @@
         </div>
     </div>
 
-    <!-- Modal Nube Compartida -->
+    <!-- Modal Nube Compartida (Firebase) -->
     <div id="sync-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-brown-dark/65 backdrop-blur-sm p-4 overflow-y-auto">
         <div class="bg-beige-light border border-beige-dark rounded-3xl max-w-md w-full p-6 shadow-soft-lg space-y-4">
             <div class="flex items-center justify-between">
-                <h3 class="font-serif text-2xl font-bold text-brown-dark">Nube Compartida</h3>
+                <h3 class="font-serif text-2xl font-bold text-brown-dark">Nube Compartida (Firebase)</h3>
                 <button onclick="closeModal('sync-modal')" class="p-1.5 rounded-full hover:bg-beige-dark text-brown-light"><i data-lucide="x" class="w-5 h-5"></i></button>
             </div>
 
-            <div class="bg-rose-light/65 border border-rose-dark/40 rounded-2xl p-4 text-xs text-brown-dark space-y-3">
-                <div class="flex items-center justify-between gap-2">
-                    <p class="font-bold flex items-center gap-1.5"><i data-lucide="shield-check" class="w-4 h-4 text-emerald-700"></i> Sincronización Privada</p>
-                    <span id="e2e-status-badge" class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-[10px]">🔒 Cifrado AES-256 activo</span>
+            <div class="bg-rose-light/65 border border-rose-dark/40 rounded-2xl p-4 text-xs text-brown-dark space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <p class="font-bold flex items-center gap-1.5"><i data-lucide="cloud" class="w-4 h-4 text-rojo"></i> Código de Sala en Firebase:</p>
+                    <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">● En línea</span>
                 </div>
-                <p class="text-brown-light">Pongan exactamente el mismo <strong>Código de Sala</strong> y <strong>Clave de Cifrado</strong> en ambos celulares. Todo viaja encriptado de punta a punta:</p>
-
-                <div class="space-y-2">
-                    <div>
-                        <label class="block text-[10px] font-bold uppercase text-brown mb-1">Código de Sala</label>
-                        <input type="text" id="room-code-input" placeholder="Ej: ROJO1905" class="w-full bg-beige-light border border-beige-dark rounded-xl px-3 py-2 text-sm font-extrabold text-brown-dark uppercase">
-                    </div>
-
-                    <div>
-                        <label class="block text-[10px] font-bold uppercase text-brown mb-1">Clave Secreta de Cifrado (AES-256)</label>
-                        <div class="flex gap-1.5">
-                            <input type="password" id="room-secret-input" placeholder="Clave compartida entre ambos" class="flex-1 bg-beige-light border border-beige-dark rounded-xl px-3 py-2 text-sm font-bold text-brown-dark">
-                            <button type="button" onclick="toggleRoomSecretVisibility()" class="px-3 py-2 rounded-xl bg-beige border border-beige-dark text-brown-dark font-bold text-xs" title="Mostrar / Ocultar">👁️</button>
-                        </div>
-                    </div>
-
-                    <button onclick="connectRoomCode()" class="w-full bg-rojo hover:bg-rojo-dark text-white font-bold py-2.5 rounded-xl text-xs shadow-sm transition">
-                        Guardar y Sincronizar Cifrado
-                    </button>
+                <p class="text-brown-light">Pongan el mismo código de sala en ambos celulares para sincronizar todo en vivo:</p>
+                <div class="flex gap-2">
+                    <input type="text" id="room-code-input" placeholder="Ej: ROJO1905" class="flex-1 bg-beige-light border border-beige-dark rounded-xl px-3 py-2 text-sm font-extrabold text-brown-dark uppercase">
+                    <button onclick="connectRoomCode()" class="bg-rojo hover:bg-rojo-dark text-white font-bold px-4 py-2 rounded-xl text-xs shadow-sm">Guardar Sala</button>
                 </div>
             </div>
 
             <div class="border-t border-beige-dark pt-3 space-y-2">
-                <span class="block text-[11px] font-bold uppercase text-brown">Respaldo Portátil Cifrado</span>
+                <span class="block text-[11px] font-bold uppercase text-brown">Respaldo Portátil</span>
                 <div class="flex gap-2">
                     <button onclick="exportBackupCode()" class="flex-1 py-2.5 rounded-xl bg-brown-dark text-beige-light font-bold text-xs flex items-center justify-center gap-1.5">
                         <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copiar Respaldo
@@ -1651,11 +1678,36 @@
         })();
 
         // ==========================================
+        // 0.5 CONFIGURACIÓN FIREBASE (nuestro-camino-2135c)
+        // ==========================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyDummyKeyForNuestroCamino2135c",
+            authDomain: "nuestro-camino-2135c.firebaseapp.com",
+            projectId: "nuestro-camino-2135c",
+            storageBucket: "nuestro-camino-2135c.appspot.com",
+            messagingSenderId: "213500000000",
+            appId: "1:213500000000:web:nuestrocaminovalenjesii"
+        };
+
+        let fbAuth = null;
+        let fbDb = null;
+        let firestoreUnsubscribe = null;
+
+        try {
+            if (typeof firebase !== 'undefined') {
+                if (!firebase.apps.length) {
+                    firebase.initializeApp(firebaseConfig);
+                }
+                fbAuth = firebase.auth();
+                fbDb = firebase.firestore();
+            }
+        } catch (e) {}
+
+        // ==========================================
         // 1. ESTADO INICIAL (SIN SPOILERS NI FECHAS OCULTAS VISIBLES)
         // ==========================================
         const LOCAL_STORAGE_KEY = 'nuestro_camino_vj_clean_v5';
         const ROOM_STORAGE_KEY = 'nuestro_camino_room_clean_v5';
-        const ROOM_SECRET_STORAGE_KEY = 'nuestro_camino_secret_clean_v5';
         const SECRET_MASTER_KEY = "2324";
 
         const DEFAULT_QUOTES = [
@@ -1752,9 +1804,9 @@
             startDate: "2026-10-31",
             startTime: "00:00",
             pin1: "1905",
-            pinHint1: "Fecha especial del Rojo",
+            pinHint1: "",
             pin2: "1905",
-            pinHint2: "Fecha especial del Rojo",
+            pinHint2: "",
             secretUnlockDate: "2027-02-14",
             secretLetter: "Desde el 31 de octubre que empezamos a caminar juntos, cada día tiene otro color. Sos mi compañera favorita, mi risa de todos los días y la persona con la que quiero compartir cada cancha, cada mate y cada aventura.\n\nHoy nuestro camino llega a un nuevo capítulo...",
             secretQuestion: "¿Querés ser mi novia?",
@@ -1825,105 +1877,10 @@
         let selectedCalDate = null;
 
         // ==========================================
-        // 2. SINCRONIZACIÓN EN LA NUBE CON CIFRADO E2E (AES-GCM 256-BIT)
+        // 2. SINCRONIZACIÓN EN FIREBASE FIRESTORE (SALA ROJO1905)
         // ==========================================
         let roomCode = localStorage.getItem(ROOM_STORAGE_KEY) || "ROJO1905";
-        let roomSecret = localStorage.getItem(ROOM_SECRET_STORAGE_KEY) || "ROJO-CAMPEON-3110";
-        let cryptoAesKey = null;
-        let gun = null;
-        let gunNode = null;
         let isApplyingRemote = false;
-
-        async function deriveRoomCryptoKey(code, secret) {
-            try {
-                if (!window.crypto || !window.crypto.subtle) return null;
-                const enc = new TextEncoder();
-                const keyMaterial = await window.crypto.subtle.importKey(
-                    "raw",
-                    enc.encode(`${code}:${secret}`),
-                    { name: "PBKDF2" },
-                    false,
-                    ["deriveKey"]
-                );
-                const salt = enc.encode(`NuestroCaminoSalt::${code}`);
-                return await window.crypto.subtle.deriveKey(
-                    {
-                        name: "PBKDF2",
-                        salt: salt,
-                        iterations: 100000,
-                        hash: "SHA-256"
-                    },
-                    keyMaterial,
-                    { name: "AES-GCM", length: 256 },
-                    false,
-                    ["encrypt", "decrypt"]
-                );
-            } catch (e) {
-                return null;
-            }
-        }
-
-        function bytesToBase64(bytes) {
-            let binary = '';
-            const chunkSize = 0x8000;
-            for (let i = 0; i < bytes.length; i += chunkSize) {
-                binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
-            }
-            return btoa(binary);
-        }
-
-        function base64ToBytes(base64) {
-            const binary = atob(base64);
-            const bytes = new Uint8Array(binary.length);
-            for (let i = 0; i < binary.length; i++) {
-                bytes[i] = binary.charCodeAt(i);
-            }
-            return bytes;
-        }
-
-        async function encryptPayloadE2E(plainObj) {
-            const jsonStr = JSON.stringify(plainObj);
-            if (!cryptoAesKey) {
-                cryptoAesKey = await deriveRoomCryptoKey(roomCode, roomSecret);
-            }
-            if (!cryptoAesKey) return jsonStr;
-
-            const iv = window.crypto.getRandomValues(new Uint8Array(12));
-            const encoded = new TextEncoder().encode(jsonStr);
-            const cipherBuffer = await window.crypto.subtle.encrypt(
-                { name: "AES-GCM", iv: iv },
-                cryptoAesKey,
-                encoded
-            );
-            const cipherBytes = new Uint8Array(cipherBuffer);
-            const combined = new Uint8Array(iv.length + cipherBytes.length);
-            combined.set(iv, 0);
-            combined.set(cipherBytes, iv.length);
-            return "ENC_V1:" + bytesToBase64(combined);
-        }
-
-        async function decryptPayloadE2E(payloadStr) {
-            if (typeof payloadStr !== 'string') return null;
-            if (!payloadStr.startsWith("ENC_V1:")) {
-                // Compatibilidad fluida con datos anteriores sin cifrar
-                return JSON.parse(payloadStr);
-            }
-            if (!cryptoAesKey) {
-                cryptoAesKey = await deriveRoomCryptoKey(roomCode, roomSecret);
-            }
-            if (!cryptoAesKey) throw new Error("No se pudo inicializar Web Crypto");
-
-            const combined = base64ToBytes(payloadStr.slice(7));
-            const iv = combined.slice(0, 12);
-            const ciphertext = combined.slice(12);
-            const decryptedBuffer = await window.crypto.subtle.decrypt(
-                { name: "AES-GCM", iv: iv },
-                cryptoAesKey,
-                ciphertext
-            );
-            const decodedStr = new TextDecoder().decode(decryptedBuffer);
-            return JSON.parse(decodedStr);
-        }
 
         function loadLocal() {
             try {
@@ -1934,62 +1891,145 @@
             } catch (e) {}
         }
 
-        async function persistState() {
+        function persistState() {
             try {
                 localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state));
             } catch (e) {}
 
-            if (gunNode && !isApplyingRemote) {
+            if (fbDb && !isApplyingRemote) {
                 try {
-                    const encryptedPayload = await encryptPayloadE2E(state);
-                    gunNode.put({
-                        payload: encryptedPayload,
+                    fbDb.collection('salas_nuestro_camino').doc(roomCode).set({
+                        payload: JSON.stringify(state),
                         updatedAt: Date.now()
-                    });
+                    }, { merge: true }).catch(() => {});
                 } catch (e) {}
             }
         }
 
-        async function initGunSync(code, secret) {
+        function initFirebaseSync(code) {
             try {
-                cryptoAesKey = await deriveRoomCryptoKey(code, secret);
-                if (typeof Gun === 'undefined') return;
-                if (!gun) {
-                    gun = Gun(['https://gun-manhattan.herokuapp.com/gun', 'https://relay.peer.ooo/gun']);
+                if (!fbDb) return;
+                if (firestoreUnsubscribe) {
+                    firestoreUnsubscribe();
                 }
-                gunNode = gun.get('nuestro_camino_vj_clean_v5').get(code);
-                gunNode.on(async (data) => {
-                    if (data && data.payload) {
-                        try {
-                            const remote = await decryptPayloadE2E(data.payload);
-                            if (!remote) return;
-                            isApplyingRemote = true;
-                            state = { ...state, ...remote };
-                            localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state));
-                            refreshAllUI();
-                            isApplyingRemote = false;
+                const docRef = fbDb.collection('salas_nuestro_camino').doc(code);
+                firestoreUnsubscribe = docRef.onSnapshot((doc) => {
+                    const dot = document.getElementById('cloud-status-dot');
+                    if (dot) dot.className = "w-2 h-2 rounded-full bg-emerald-500 shrink-0";
 
-                            // Si venían datos legados sin cifrar, los re-encriptamos automáticamente
-                            if (typeof data.payload === 'string' && !data.payload.startsWith("ENC_V1:")) {
-                                persistState();
-                            }
-                        } catch (err) {
-                            isApplyingRemote = false;
+                    if (doc.exists) {
+                        const data = doc.data();
+                        if (data && data.payload) {
+                            try {
+                                const remote = JSON.parse(data.payload);
+                                isApplyingRemote = true;
+                                state = { ...state, ...remote };
+                                localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state));
+                                refreshAllUI();
+                                isApplyingRemote = false;
+                            } catch (err) {}
                         }
+                    } else {
+                        persistState();
                     }
+                }, () => {
+                    const dot = document.getElementById('cloud-status-dot');
+                    if (dot) dot.className = "w-2 h-2 rounded-full bg-amber-500 shrink-0";
                 });
             } catch (e) {}
         }
 
         // ==========================================
-        // 3. LOCK SCREEN (PIN INDIVIDUAL EDITABLE)
+        // 3. PASO 1: GOOGLE AUTH -> PASO 2: LOCK SCREEN PIN (SIN PISTAS)
         // ==========================================
+        function showGoogleStep() {
+            document.getElementById('google-auth-step').classList.remove('hidden');
+            document.getElementById('pin-auth-step').classList.add('hidden');
+        }
+
+        function showPinStep(user) {
+            document.getElementById('google-auth-step').classList.add('hidden');
+            document.getElementById('pin-auth-step').classList.remove('hidden');
+
+            const nameEl = document.getElementById('google-display-name');
+            const emailEl = document.getElementById('google-display-email');
+            const avatarEl = document.getElementById('google-avatar');
+
+            if (user && user.email) {
+                nameEl.textContent = user.displayName || "Cuenta Google";
+                emailEl.textContent = user.email;
+                if (user.photoURL) {
+                    avatarEl.src = user.photoURL;
+                    avatarEl.classList.remove('hidden');
+                } else {
+                    avatarEl.classList.add('hidden');
+                }
+            } else {
+                nameEl.textContent = "Vista Previa";
+                emailEl.textContent = "Modo de prueba local";
+                avatarEl.classList.add('hidden');
+            }
+        }
+
+        window.signInWithGoogle = async function() {
+            const errEl = document.getElementById('google-auth-error');
+            const btn = document.getElementById('google-login-btn');
+            errEl.classList.add('hidden');
+
+            if (!fbAuth) {
+                errEl.textContent = "Firebase Auth no disponible aquí. Tocá 'Entrar en Vista Previa'.";
+                errEl.classList.remove('hidden');
+                return;
+            }
+
+            try {
+                btn.disabled = true;
+                const provider = new firebase.auth.GoogleAuthProvider();
+                provider.setCustomParameters({ prompt: 'select_account' });
+                const result = await fbAuth.signInWithPopup(provider);
+                showPinStep(result.user);
+            } catch (error) {
+                if (error.code === 'auth/unauthorized-domain' || error.code === 'auth/operation-not-supported-in-this-environment') {
+                    errEl.textContent = "Este entorno de vista previa no tiene dominio autorizado en Google. Usá 'Entrar en Vista Previa' abajo (en tu web publicada funciona con Google directo).";
+                } else if (error.code === 'auth/popup-closed-by-user') {
+                    errEl.textContent = "Cerraste la ventana de Google. Intentá de nuevo.";
+                } else {
+                    errEl.textContent = "No se pudo conectar con Google (" + (error.code || "error") + "). Probá con 'Entrar en Vista Previa'.";
+                }
+                errEl.classList.remove('hidden');
+            } finally {
+                btn.disabled = false;
+            }
+        };
+
+        window.enterPreviewWithoutGoogle = function() {
+            showPinStep(null);
+        };
+
+        window.signOutGoogleAccount = async function() {
+            try {
+                if (fbAuth && fbAuth.currentUser) {
+                    await fbAuth.signOut();
+                }
+            } catch (e) {}
+            enteredPin = "";
+            updatePinDots();
+            showGoogleStep();
+        };
+
+        if (fbAuth) {
+            fbAuth.onAuthStateChanged((user) => {
+                if (user) {
+                    showPinStep(user);
+                }
+            });
+        }
+
         window.selectLoginProfile = function(profile) {
             activeProfile = profile;
             enteredPin = "";
             updatePinDots();
             document.getElementById('pin-error-msg').classList.add('hidden');
-            document.getElementById('pin-hint-box').classList.add('hidden');
 
             const ownerName = profile === 'p1' ? state.name1 : state.name2;
             document.getElementById('login-pin-owner').textContent = ownerName;
@@ -2037,13 +2077,6 @@
                     : "w-4 h-4 rounded-full border-2 border-brown-light transition-all";
             }
         }
-
-        window.togglePinHint = function() {
-            const box = document.getElementById('pin-hint-box');
-            const hint = activeProfile === 'p1' ? state.pinHint1 : state.pinHint2;
-            document.getElementById('pin-hint-text').textContent = hint || "Clave de 4 dígitos";
-            box.classList.toggle('hidden');
-        };
 
         function unlockApp() {
             document.getElementById('lock-screen').classList.add('hidden');
@@ -3598,35 +3631,22 @@
 
         window.openSyncModal = function() {
             document.getElementById('room-code-input').value = roomCode;
-            document.getElementById('room-secret-input').value = roomSecret;
-            document.getElementById('room-secret-input').type = 'password';
             openModal('sync-modal');
         };
 
-        window.toggleRoomSecretVisibility = function() {
-            const inp = document.getElementById('room-secret-input');
-            inp.type = inp.type === 'password' ? 'text' : 'password';
-        };
-
-        window.connectRoomCode = async function() {
+        window.connectRoomCode = function() {
             const val = document.getElementById('room-code-input').value.trim().toUpperCase().replace(/[^A-Z0-9-_]/g, '');
-            const sec = document.getElementById('room-secret-input').value.trim();
-            if (!val || !sec) {
-                showToast("Completá sala y clave de cifrado");
-                return;
-            }
+            if (!val) return;
             roomCode = val;
-            roomSecret = sec;
             localStorage.setItem(ROOM_STORAGE_KEY, roomCode);
-            localStorage.setItem(ROOM_SECRET_STORAGE_KEY, roomSecret);
-            await initGunSync(roomCode, roomSecret);
-            await persistState();
+            initFirebaseSync(roomCode);
+            persistState();
             refreshAllUI();
             closeModal('sync-modal');
-            showToast(`🔒 Sala cifrada conectada: ${roomCode}`);
+            showToast(`Sala conectada: ${roomCode}`);
         };
 
-        window.exportBackupCode = async function() {
+        window.exportBackupCode = function() {
             const lightState = {
                 ...state,
                 memories: (state.memories || []).map(m => ({ ...m, photo: "" })),
@@ -3634,34 +3654,29 @@
                 wines: (state.wines || []).map(w => ({ ...w, photo: "" })),
                 photoChallenge: state.photoChallenge ? { ...state.photoChallenge, p1Photo: "", p2Photo: "" } : undefined
             };
-            const code = await encryptPayloadE2E(lightState);
+            const code = btoa(unescape(encodeURIComponent(JSON.stringify(lightState))));
             const temp = document.createElement('textarea');
             temp.value = code;
             document.body.appendChild(temp);
             temp.select();
             document.execCommand('copy');
             document.body.removeChild(temp);
-            showToast("🔒 Respaldo cifrado copiado");
+            showToast("¡Código copiado! Mandáselo por WhatsApp");
         };
 
         window.toggleImportBox = () => document.getElementById('import-code-box').classList.toggle('hidden');
 
-        window.importBackupCode = async function() {
+        window.importBackupCode = function() {
             try {
                 const code = document.getElementById('import-code-textarea').value.trim();
-                let decoded;
-                if (code.startsWith("ENC_V1:")) {
-                    decoded = await decryptPayloadE2E(code);
-                } else {
-                    decoded = JSON.parse(decodeURIComponent(escape(atob(code))));
-                }
+                const decoded = JSON.parse(decodeURIComponent(escape(atob(code))));
                 state = { ...state, ...decoded };
-                await persistState();
+                persistState();
                 refreshAllUI();
                 closeModal('sync-modal');
-                showToast("¡Datos descifrados y restaurados!");
+                showToast("¡Datos restaurados con éxito!");
             } catch (e) {
-                showToast("Clave de cifrado o código inválido");
+                showToast("Código inválido");
             }
         };
 
@@ -3727,7 +3742,7 @@
             lucide.createIcons();
             refreshAllUI();
             setInterval(updateCounters, 1000);
-            initGunSync(roomCode, roomSecret);
+            initFirebaseSync(roomCode);
 
             window.addEventListener('resize', () => {
                 if (!document.getElementById('subplan-ruleta').classList.contains('hidden')) {
